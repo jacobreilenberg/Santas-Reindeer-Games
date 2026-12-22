@@ -1,6 +1,7 @@
 // Shared look for Santa's phone: old green LCD handset.
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:vibration/vibration.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 const lcd = Color(0xFFA9B58B);
@@ -13,10 +14,14 @@ TextStyle vt(double size, {Color color = ink, double spacing = 0, double height 
     TextStyle(fontFamily: 'VT323', fontSize: size, color: color, letterSpacing: size * spacing, height: height);
 
 /// Short double buzz used for wrong answers.
+/// Uses the real vibration motor (120 ms on, 60 off, 120 on, like the mockup), so it works
+/// even when Android's touch-vibration setting is off.
 Future<void> buzz() async {
-  HapticFeedback.heavyImpact();
-  await Future.delayed(const Duration(milliseconds: 180));
-  HapticFeedback.heavyImpact();
+  try {
+    await Vibration.vibrate(pattern: [0, 120, 60, 120]);
+  } catch (_) {
+    HapticFeedback.heavyImpact();
+  }
 }
 
 /// Faint LCD pixel grid behind every screen.
