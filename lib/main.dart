@@ -12,6 +12,7 @@ import 'screens/calc.dart';
 import 'screens/messages.dart';
 import 'screens/connect.dart';
 import 'screens/tunes.dart';
+import 'screens/player.dart';
 import 'screens/globe.dart';
 import 'screens/blocks.dart';
 import 'screens/phone.dart';
@@ -20,6 +21,8 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  // All tasks done: play this song from the start (restart if it is already playing).
+  app.onAllDone = () => music.playTitle("IT'S THE MOST WONDERFUL TIME OF THE YEAR");
   runApp(const SantasPhone());
 }
 
@@ -113,6 +116,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                             ),
                           ),
                         ),
+                        const Positioned.fill(child: Celebration()),
                         const NotificationBanner(),
                       ],
                     ),

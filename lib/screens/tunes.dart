@@ -2,12 +2,12 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:audioplayers/audioplayers.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../state.dart';
 import '../ui.dart';
+import 'player.dart';
 
 class Song {
   Song(this.title, this.artist, this.len, this.slug);
@@ -88,12 +88,7 @@ class _SongList extends StatelessWidget {
           children: [
             Expanded(
               child: _Pressable(
-                onTap: () {
-                  app.playList = which;
-                  app.playIds = tunes.list(which);
-                  app.playAt = app.playIds.indexOf(s.id);
-                  app.show('player');
-                },
+                onTap: () => music.open(which, s.id),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 2),
                   child: Row(
@@ -237,146 +232,4 @@ class MixScreen extends StatelessWidget {
       ],
     ),
   );
-}
-
-class PlayerScreen extends StatefulWidget {
-  const PlayerScreen({super.key});
-  @override
-  State<PlayerScreen> createState() => _PlayerScreenState();
-}
-
-class _PlayerScreenState extends State<PlayerScreen> {
-  final player = AudioPlayer();
-  final scroll = ScrollController();
-  String lyrics = '';
-  int shownId = -1;
-  StreamSubscription? done;
-
-  @override
-  void initState() {
-    super.initState();
-    app.onShow.add(_onShow);
-    done = player.onPlayerComplete.listen((_) {
-      if (app.playAt < app.playIds.length - 1) {
-        app.playAt++;
-        _start();
-      }
-    });
-  }
-
-  void _onShow(String from, String to) {
-    if (to == 'player') {
-      _start();
-    } else if (from == 'player') {
-      player.stop();
-    }
-  }
-
-  Future<void> _start() async {
-    if (app.playIds.isEmpty) return;
-    final s = tunes.songs[app.playIds[app.playAt]];
-    setState(() {
-      shownId = s.id;
-      lyrics = '';
-    });
-    if (scroll.hasClients) scroll.jumpTo(0);
-    player.stop();
-    player.play(AssetSource('songs/${s.slug}.mp3'));
-    try {
-      final t = await rootBundle.loadString('assets/lyrics/${s.slug}.txt');
-      if (mounted && shownId == s.id) setState(() => lyrics = t.trim().toUpperCase());
-    } catch (_) {}
-  }
-
-  void skip(int d) {
-    final n = app.playAt + d;
-    if (n < 0 || n >= app.playIds.length) return;
-    app.playAt = n;
-    _start();
-  }
-
-  @override
-  void dispose() {
-    app.onShow.remove(_onShow);
-    done?.cancel();
-    player.dispose();
-    scroll.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (app.playIds.isEmpty || tunes.songs.isEmpty) return const SizedBox();
-    final s = tunes.songs[app.playIds[app.playAt]];
-    final first = app.playAt == 0, last = app.playAt == app.playIds.length - 1;
-    Widget skipBtn(String t, bool off, int d, TextAlign a) => Opacity(
-      opacity: off ? .35 : 1,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: off ? null : () => skip(d),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 44),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-            child: Text(t, textAlign: a, style: vt(22)),
-          ),
-        ),
-      ),
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const StatusBar('TUNES'),
-        const SizedBox(height: 14),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(s.title, style: vt(34)),
-                  const SizedBox(height: 4),
-                  Text(s.artist, style: vt(24, color: ink2)),
-                ],
-              ),
-            ),
-            const SizedBox(width: 12),
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(s.len, style: vt(24, color: ink2)),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        Expanded(
-          child: SingleChildScrollView(
-            controller: scroll,
-            padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
-            child: Text(lyrics, textAlign: TextAlign.center, style: vt(26, height: 1.2)),
-          ),
-        ),
-        const SizedBox(height: 10),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [skipBtn('PREVIOUS\nSONG', first, -1, TextAlign.left), skipBtn('NEXT\nSONG', last, 1, TextAlign.right)],
-        ),
-        const Rule(),
-        const SizedBox(height: 10),
-        Center(
-          child: iconBtn(
-            noteSvg,
-            () {
-              player.stop();
-              app.show(app.playList == 'santa' ? 'mix' : 'tunes');
-            },
-            w: 76,
-            h: 56,
-            iw: 32,
-            ih: 32,
-          ),
-        ),
-      ],
-    );
-  }
 }

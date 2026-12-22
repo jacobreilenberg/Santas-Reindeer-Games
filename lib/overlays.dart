@@ -238,3 +238,192 @@ class _SnowPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant CustomPainter o) => true;
 }
+
+// Bow on top of the congrats box: # dark outline, f mid-green fill.
+const bowArt = [
+  '..####............####..',
+  '.#ffff##........##ffff#.',
+  '#ffffffff##....##ffffff#',
+  '#ffffffffff#..#ffffffff#',
+  '#fffffffffff####fffffff#',
+  '#ffffffffff######ffffff#',
+  '.#ffffffff########fffff#',
+  '..#ffffff##########fff#.',
+  '...####..##########.##..',
+  '........##..####..##....',
+  '.......#ff#......#ff#...',
+  '......#ff#........#ff#..',
+  '.....#ff#..........#ff#.',
+  '.....####..........####.',
+];
+
+/// All tasks done: congrats box (only "Return to App" closes it) with falling confetti.
+/// Hidden behind the lock screen; it comes back after unlocking.
+class Celebration extends StatelessWidget {
+  const Celebration({super.key});
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: app,
+    builder: (context, _) {
+      if (!app.yay || app.view == 'lock') return const SizedBox.shrink();
+      return SizedBox.expand(
+        child: Stack(
+          children: [
+            // Blocks taps to the app behind; tapping outside the box does nothing.
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {},
+                child: Container(color: const Color(0x8CA9B58B)),
+              ),
+            ),
+            Positioned.fill(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(26, 56, 26, 26),
+                child: Center(
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.fromLTRB(20, 34, 20, 14),
+                        decoration: BoxDecoration(
+                          color: lcd,
+                          border: Border.all(color: ink, width: 4),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'You did it! Congrats! I ho ho hope you had a blast playing my Reindeer Games. I had so much fun making them with all my friends. Come back next year, and we’ll do it again. Merry Christmas!',
+                              textAlign: TextAlign.center,
+                              style: vt(28, height: 1.1),
+                            ),
+                            const SizedBox(height: 16),
+                            const Text(
+                              'Santa Claus',
+                              style: TextStyle(fontFamily: 'SantaSig', fontSize: 64, height: 1, color: ink),
+                            ),
+                            const SizedBox(height: 8),
+                            LcdButton(
+                              border: 0,
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              onTap: app.closeYay,
+                              builder: (c) => Text(
+                                'RETURN TO APP',
+                                style: vt(28, color: c, spacing: .06).copyWith(decoration: TextDecoration.underline, decorationColor: c),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Positioned(
+                        top: -46,
+                        left: 0,
+                        right: 0,
+                        child: Center(
+                          child: SizedBox(width: 120, height: 70, child: PixelArt(bowArt, colors: const {'#': ink, 'f': Color(0xFF7F8C63)})),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const Positioned.fill(child: IgnorePointer(child: Confetti())),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+class _Bit {
+  double x, y, w, h, vy, vx, a, va;
+  Color c;
+  _Bit(this.x, this.y, this.w, this.h, this.vy, this.vx, this.a, this.va, this.c);
+}
+
+class Confetti extends StatefulWidget {
+  const Confetti({super.key});
+  @override
+  State<Confetti> createState() => _ConfettiState();
+}
+
+class _ConfettiState extends State<Confetti> with SingleTickerProviderStateMixin {
+  static const cols = [ink, ink2, hl, Color(0xFF7F8C63)];
+  final rnd = Random();
+  final bits = <_Bit>[];
+  late final Ticker ticker;
+  Size size = Size.zero;
+  bool seeded = false;
+
+  void add(bool burst) => bits.add(
+    _Bit(
+      rnd.nextDouble() * size.width,
+      burst ? -rnd.nextDouble() * size.height * .6 : -12,
+      5 + rnd.nextDouble() * 4,
+      8 + rnd.nextDouble() * 6,
+      1.6 + rnd.nextDouble() * 1.8,
+      -.6 + rnd.nextDouble() * 1.2,
+      rnd.nextDouble() * 6.3,
+      .05 + rnd.nextDouble() * .12,
+      cols[rnd.nextInt(cols.length)],
+    ),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    ticker = createTicker((_) {
+      if (size == Size.zero) return;
+      if (!seeded) {
+        seeded = true;
+        for (var i = 0; i < 90; i++) {
+          add(true);
+        }
+      }
+      if (bits.length < 140 && rnd.nextDouble() < .7) add(false);
+      for (var i = bits.length - 1; i >= 0; i--) {
+        final p = bits[i];
+        p.y += p.vy;
+        p.x += p.vx + sin(p.a) * .6;
+        p.a += p.va;
+        if (p.y > size.height + 20) bits.removeAt(i);
+      }
+      setState(() {});
+    })..start();
+  }
+
+  @override
+  void dispose() {
+    ticker.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, cs) {
+      size = cs.biggest;
+      return CustomPaint(size: size, painter: _ConfettiPainter(bits));
+    },
+  );
+}
+
+class _ConfettiPainter extends CustomPainter {
+  _ConfettiPainter(this.bits);
+  final List<_Bit> bits;
+  @override
+  void paint(Canvas c, Size s) {
+    for (final p in bits) {
+      c.save();
+      c.translate(p.x, p.y);
+      c.rotate(p.a * .5);
+      c.scale(1, cos(p.a));
+      c.drawRect(Rect.fromCenter(center: Offset.zero, width: p.w, height: p.h), Paint()..color = p.c);
+      c.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ConfettiPainter o) => true;
+}

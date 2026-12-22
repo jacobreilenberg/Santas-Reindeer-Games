@@ -38,11 +38,23 @@ class AppState extends ChangeNotifier {
     Task('flight', 'FIND FLIGHT PATH'),
   ];
 
+  /// All tasks done: the congrats box shows until "Return to App" (hidden behind the lock screen).
+  bool yay = false;
+  void Function()? onAllDone;
+  void closeYay() {
+    yay = false;
+    show('home');
+  }
+
   void doneTask(String id) {
     final t = tasks.firstWhere((t) => t.id == id);
     if (t.done) return;
     t.done = true;
     notify('TASK: ${t.name} COMPLETED');
+    if (tasks.every((t) => t.done)) {
+      yay = true;
+      onAllDone?.call();
+    }
     notifyListeners();
   }
 
