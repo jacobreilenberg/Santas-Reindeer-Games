@@ -1,5 +1,7 @@
 // Blocks: original drag-and-clear block game on an 8x8 board.
 // +10 per square placed; lines: 1=100, 2=200, 3=400... ; whole board cleared: +1500, then 3000, 4500...
+// The 3x3 square comes up 25% less often. While the score is low, a deal can include the biggest
+// piece that finishes a row or column; that help fades out and stops at 2500 points.
 import 'dart:async';
 import 'dart:math' as m;
 
@@ -61,6 +63,10 @@ const shapes = <Shape>[
     [1, 1, 1],
   ],
 ];
+
+/// How often each shape is dealt (index 7, the 3x3 square, is 25% rarer).
+final weights = [for (var i = 0; i < shapes.length; i++) i == 7 ? .75 : 1.0];
+const helpEnd = 2500;
 
 Shape rot(Shape s) => [
   for (var x = 0; x < s[0].length; x++) [for (var y = s.length - 1; y >= 0; y--) s[y][x]],
@@ -127,6 +133,63 @@ class _BlocksScreenState extends State<BlocksScreen> with TickerProviderStateMix
   late final fall = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
   static const lift = 70.0;
 
+  // Reaching 2500: a copy of the score flies to the middle of the screen while growing, shakes,
+  // then flies back. It ignores taps, so the board keeps working underneath.
+  late final pop = AnimationController(vsync: this, duration: const Duration(milliseconds: 2200))
+    ..addListener(() => setState(() {}))
+    ..addStatusListener((s) {
+      if (s == AnimationStatus.completed) setState(() => popFrom = null);
+    });
+  final scoreKey = GlobalKey();
+  Rect? popFrom;
+
+  void popScore() {
+    final b = scoreKey.currentContext?.findRenderObject() as RenderBox?;
+    final r = rootKey.currentContext?.findRenderObject() as RenderBox?;
+    if (b == null || r == null) return;
+    popFrom = r.globalToLocal(b.localToGlobal(Offset.zero)) & b.size;
+    pop.forward(from: 0);
+  }
+
+  Widget popLayer() {
+    final f = popFrom!, size = (rootKey.currentContext!.findRenderObject() as RenderBox).size;
+    final to = size.center(Offset.zero) - f.center;
+    final t = pop.value;
+    double ease(double x) => Curves.easeInOut.transform(x.clamp(0, 1));
+    // keyframes: grow to center (0-.3), shake (.3-.66), hold (-.72), back (.72-1)
+    double k = 1, dx = 0;
+    if (t < .3) {
+      k = ease(t / .3);
+    } else if (t < .72) {
+      const shake = [(.3, 0.0), (.36, -10.0), (.42, 10.0), (.48, -8.0), (.54, 8.0), (.6, -4.0), (.66, 0.0)];
+      for (var i = 0; i < shake.length - 1; i++) {
+        final (a, va) = shake[i];
+        final (b, vb) = shake[i + 1];
+        if (t >= a && t < b) dx = va + (vb - va) * ease((t - a) / (b - a));
+      }
+    } else {
+      k = 1 - ease((t - .72) / .28);
+    }
+    return Positioned(
+      left: f.left,
+      top: f.top,
+      width: f.width,
+      height: f.height,
+      child: IgnorePointer(
+        child: Transform.translate(
+          offset: to * k + Offset(dx, 0),
+          child: Transform.scale(
+            scale: 1 + 2 * k,
+            child: OverflowBox(
+              maxWidth: double.infinity,
+              child: Text('$score', style: vt(52, spacing: .06)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -141,11 +204,21 @@ class _BlocksScreenState extends State<BlocksScreen> with TickerProviderStateMix
   void dispose() {
     frown.dispose();
     fall.dispose();
+    pop.dispose();
     super.dispose();
   }
 
+  int pick() {
+    var r = rnd.nextDouble() * weights.reduce((a, b) => a + b);
+    for (var i = 0; i < shapes.length; i++) {
+      r -= weights[i];
+      if (r < 0) return i;
+    }
+    return 0;
+  }
+
   Shape randPiece() {
-    var s = shapes[rnd.nextInt(shapes.length)];
+    var s = shapes[pick()];
     for (var k = rnd.nextInt(4); k > 0; k--) {
       s = rot(s);
     }
@@ -166,8 +239,49 @@ class _BlocksScreenState extends State<BlocksScreen> with TickerProviderStateMix
     return false;
   }
 
+  /// The biggest piece (any rotation) that fits somewhere and finishes a row or column, or null.
+  Shape? helper() {
+    Shape? best;
+    var bestN = 0;
+    for (final base in shapes) {
+      var s = base;
+      for (var r = 0; r < 4; r++, s = rot(s)) {
+        final cs = cellsOf(s);
+        if (cs.length < bestN) continue;
+        for (var oy = 0; oy < bn; oy++) {
+          for (var ox = 0; ox < bn; ox++) {
+            if (!fits(s, ox, oy)) continue;
+            final g = List.of(grid);
+            for (final c in cs) {
+              g[(oy + c.$2) * bn + ox + c.$1] = 1;
+            }
+            var fin = false;
+            for (var k = 0; k < bn && !fin; k++) {
+              var row = true, col = true;
+              for (var j = 0; j < bn; j++) {
+                if (g[k * bn + j] == 0) row = false;
+                if (g[j * bn + k] == 0) col = false;
+              }
+              fin = row || col;
+            }
+            if (fin && (cs.length > bestN || (cs.length == bestN && rnd.nextBool()))) {
+              best = s;
+              bestN = cs.length;
+            }
+          }
+        }
+      }
+    }
+    return best;
+  }
+
+  /// Chance that a deal includes the helper piece: always at 0 points, never from [helpEnd] on.
+  double get helpChance => m.max(0, 1 - score / helpEnd);
+
   void deal(int n) {
     tray = List.generate(n, (_) => randPiece());
+    final h = rnd.nextDouble() < helpChance ? helper() : null;
+    if (h != null) tray[rnd.nextInt(n)] = h;
     check();
   }
 
@@ -177,6 +291,10 @@ class _BlocksScreenState extends State<BlocksScreen> with TickerProviderStateMix
   }
 
   void bump() {
+    if (score >= AppState.gamesGoal && !app.gamesB) {
+      app.blocksGoal();
+      popScore();
+    }
     if (score > hi) {
       hi = score;
       prefs?.setInt('blocksHi', hi);
@@ -344,7 +462,10 @@ class _BlocksScreenState extends State<BlocksScreen> with TickerProviderStateMix
                       Text('$hi', style: vt(34, color: ink2)),
                     ],
                   ),
-                  Text('$score', style: vt(52, spacing: .06)),
+                  Opacity(
+                    opacity: popFrom == null ? 1 : 0,
+                    child: Text('$score', key: scoreKey, style: vt(52, spacing: .06)),
+                  ),
                 ],
               ),
             ),
@@ -423,6 +544,7 @@ class _BlocksScreenState extends State<BlocksScreen> with TickerProviderStateMix
             top: dragAt.dy,
             child: IgnorePointer(child: piece(tray[dragK!]!, cellPx - 2)),
           ),
+        if (popFrom != null) popLayer(),
       ],
     );
   }

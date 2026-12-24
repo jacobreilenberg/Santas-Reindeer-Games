@@ -49,31 +49,60 @@ void main() {
     expect(find.text('ERROR'), findsOneWidget);
   });
 
-  testWidgets('connect: solving the real pairs marks Taste Cookies', (t) async {
+  testWidgets('connect: 3 levels, only matching words join; Play Games needs Blocks too', (t) async {
     t.view.physicalSize = const Size(412 * 3, 915 * 3);
     t.view.devicePixelRatio = 3;
     await t.pumpWidget(host(const ConnectScreen()));
-    final board = t.getRect(find.byWidgetPredicate((w) => w is Container && w.key is GlobalKey));
-    final s = board.width / 5;
-    Offset c(int r, int col) => board.topLeft + Offset((col + .5) * s, (r + .5) * s);
-    Future<void> path(List<(int, int)> cells) async {
-      final g = await t.startGesture(c(cells[0].$1, cells[0].$2));
+    // One solution per level; each letter is a pair, in the order of [levels].
+    const sol = [
+      ['RRRRY', 'BBBYY', 'BGOOO', 'BGGGO', 'BBBOO'],
+      ['YYYYYY', 'YBBBBY', 'YBOPPP', 'YBOOOP', 'YBGGOO', 'RRRGGO'],
+      ['RRRGGGG', 'RYYBPPG', 'RYBBPOG', 'RYBKPOO', 'RYBKRRR', 'RBBKKKR', 'RRRRRRR'],
+    ];
+    const letters = 'RYBGOPK';
+    Rect board() => t.getRect(find.byWidgetPredicate((w) => w is Container && w.key is GlobalKey));
+    Future<void> drag(int n, List<(int, int)> cells) async {
+      final b = board(), s = b.width / n;
+      Offset c((int, int) x) => b.topLeft + Offset((x.$2 + .5) * s, (x.$1 + .5) * s);
+      final g = await t.startGesture(c(cells[0]));
       for (final x in cells.skip(1)) {
-        await g.moveTo(c(x.$1, x.$2));
+        await g.moveTo(c(x));
         await t.pump();
       }
       await g.up();
       await t.pump();
     }
 
-    // One full solution covering all 25 squares.
-    await path([(0, 0), (0, 1), (0, 2), (0, 3)]); // RED
-    await path([(0, 4), (1, 4), (1, 3)]); // YELLOW
-    await path([(1, 2), (1, 1), (1, 0), (2, 0), (3, 0), (4, 0), (4, 1), (4, 2)]); // BLUE
-    await path([(2, 1), (3, 1), (3, 2), (3, 3)]); // GREEN
-    expect(app.tasks.firstWhere((x) => x.id == 'cookies').done, isFalse);
-    await path([(2, 2), (2, 3), (2, 4), (3, 4), (4, 4), (4, 3)]); // ORANGE
-    expect(app.tasks.firstWhere((x) => x.id == 'cookies').done, isTrue);
+    List<(int, int)> trace(List<String> g, String ch, (int, int) a, (int, int) b) {
+      final out = [a], seen = {a};
+      var cur = a;
+      while (cur != b) {
+        cur = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+            .map((d) => (cur.$1 + d.$1, cur.$2 + d.$2))
+            .firstWhere((x) => x.$1 >= 0 && x.$2 >= 0 && x.$1 < g.length && x.$2 < g.length && g[x.$1][x.$2] == ch && !seen.contains(x));
+        seen.add(cur);
+        out.add(cur);
+      }
+      return out;
+    }
+
+    // A line from GINGER can't end on another word (GUM is right next to BREAD's row end).
+    await drag(5, [(0, 0), (0, 1), (0, 2), (0, 3), (0, 4)]);
+    expect(find.text('LEVEL 1'), findsOneWidget);
+    for (var k = 0; k < 3; k++) {
+      expect(find.text('LEVEL ${k + 1}'), findsOneWidget);
+      final lv = levels[k];
+      for (var j = 0; j < lv.pairs.length; j++) {
+        final (a, b) = lv.pairs[j];
+        await drag(lv.n, trace(sol[k], letters[j], a.$2, b.$2));
+      }
+      await t.pump(const Duration(milliseconds: 800));
+    }
+    expect(find.text('LEVEL 3'), findsOneWidget);
+    expect(app.gamesC, isTrue);
+    expect(app.tasks.firstWhere((x) => x.id == 'games').done, isFalse);
+    app.blocksGoal();
+    expect(app.tasks.firstWhere((x) => x.id == 'games').done, isTrue);
     await t.pump(const Duration(seconds: 4));
     await t.pump(const Duration(seconds: 4));
   });

@@ -10,7 +10,7 @@ before building. The slugs are listed in `assets/data/songs.json`.
 
 ## Changing the Connect words
 
-Edit `pairs` at the top of `lib/screens/connect.dart`.
+Edit `levels` at the top of `lib/screens/connect.dart` (word, square) for each pair. Re-check that a new layout has exactly one solution that fills every square.
 
 ## Build
 

@@ -33,7 +33,7 @@ class AppState extends ChangeNotifier {
   final tasks = [
     Task('outfits', "LIST ROGER'S OUTFITS"),
     Task('lights', 'TEST LIGHTS'),
-    Task('cookies', 'TASTE COOKIES'),
+    Task('games', 'PLAY GAMES'),
     Task('mix', "CREATE SANTA'S MIX"),
     Task('flight', 'FIND FLIGHT PATH'),
   ];
@@ -44,6 +44,24 @@ class AppState extends ChangeNotifier {
   void closeYay() {
     yay = false;
     show('home');
+  }
+
+  /// PLAY GAMES: all 3 Connect levels AND at least [gamesGoal] points in one Blocks game
+  /// (since the app was opened), in either order.
+  static const gamesGoal = 2500;
+  bool gamesC = false, gamesB = false;
+  void connectDone() {
+    gamesC = true;
+    _gamesCheck();
+  }
+
+  void blocksGoal() {
+    gamesB = true;
+    _gamesCheck();
+  }
+
+  void _gamesCheck() {
+    if (gamesC && gamesB) doneTask('games');
   }
 
   void doneTask(String id) {
